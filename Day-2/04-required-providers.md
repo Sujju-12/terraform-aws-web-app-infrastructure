@@ -1,6 +1,6 @@
 # Required Providers
 
-The `required_providers` block declares the provider source address and version constraint for a Terraform module. Provider configuration (such as the AWS region) is a separate `provider` block.
+The required_providers block declares the provider source address and version constraint for a Terraform module. Provider configuration (such as the AWS region) is a separate provider block.
 
 ```hcl
 terraform {
@@ -21,4 +21,4 @@ provider "aws" {
 }
 ```
 
-Terraform records the selected provider versions in ` .terraform.lock.hcl` (without the leading space in the actual filename). Commit the lock file for a root configuration so teammates and CI use consistent provider selections. Review provider upgrades rather than blindly accepting them.
+Terraform records selected provider versions in the file .terraform.lock.hcl. Commit this lock file for a root configuration so teammates and CI use consistent provider selections. Review provider upgrades rather than blindly accepting them.
