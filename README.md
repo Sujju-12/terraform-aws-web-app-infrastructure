@@ -1,135 +1,218 @@
-# Terraform Zero to Hero course
+# AWS Web Application Infrastructure Provisioning with Terraform
+
+A hands-on Infrastructure as Code project that provisions an AWS network, two EC2 web servers and an internet-facing Application Load Balancer using Terraform. The EC2 instances install Apache and publish a simple web page through EC2 user data.
+
+This repository also contains focused Terraform exercises covering providers, variables, modules, state, remote backends, provisioners, workspaces and Vault integration.
+
+> **Project scope:** The main deployable AWS example is in `Day-2/PROJECT-vpc-with-ec2/`. It is a learning/portfolio lab, not a production-hardened reference architecture. The application servers are in public subnets. See the limitations and security notes below.
+
+## Main project: highly available web tier across two Availability Zones
+
+### Architecture
+
+```text
+                         Internet
+                            |
+                    Internet Gateway
+                            |
+                 Public route table (0.0.0.0/0)
+                     /              \
+                    /                \
+          Public subnet A       Public subnet B
+          us-east-1a            us-east-1b
+                |                     |
+          EC2 web server 1       EC2 web server 2
+          Apache + user data     Apache + user data
+                \                     /
+                 \                   /
+               Application Load Balancer
+                 HTTP listener :80
+                         |
+                  Target group :80
+                         |
+                  Health checks /
+                  traffic routing
+
+          VPC CIDR: 10.0.0.0/16
+```
+
+### AWS resources provisioned
+
+| Resource | Purpose |
+| --- | --- |
+| VPC | Isolated network with CIDR `10.0.0.0/16` |
+| Two public subnets | Place web instances in separate Availability Zones |
+| Internet Gateway | Internet connectivity for public subnets |
+| Public route table | Routes internet-bound traffic to the Internet Gateway |
+| Security groups | Permit HTTP to the ALB and HTTP from the ALB to instances |
+| Two EC2 instances | Host Apache web pages |
+| EC2 user data | Install and start Apache during instance launch |
+| Application Load Balancer | Expose one DNS endpoint and distribute requests |
+| Target group and listener | Register instances and forward HTTP requests |
+| Terraform outputs | Print the ALB DNS name and EC2 instance IDs |
+
+The AMI is selected dynamically from Canonical's Ubuntu 22.04 images in the configured AWS region. The web instances accept HTTP only from the ALB security group. No SSH ingress rule is created by this example.
+
+## Repository structure
+
+```text
+.
+├── Day-1/
+│   ├── Terraform fundamentals and AWS setup
+│   └── PROJECT-ec2-instance-creation/
+├── Day-2/
+│   ├── Provider, variable and expression exercises
+│   └── PROJECT-vpc-with-ec2/
+│       ├── main.tf
+│       ├── provider.tf
+│       ├── variables.tf
+│       ├── userdata.sh
+│       └── userdata1.sh
+├── Day-3/
+│   └── Reusable EC2 module exercises
+├── Day-4/
+│   └── Terraform state and S3 backend exercise
+├── Day-5/
+│   └── Flask deployment using file and remote-exec provisioners
+├── Day-6/
+│   └── Workspace-based instance type selection
+├── Day-7/
+│   └── Terraform security and Vault learning exercises
+└── README.md
+```
 
-## Day 1: Getting Started with Terraform
+## Deploy the main AWS project
 
-#### Introduction to Terraform and IaC
+### Prerequisites
+
+- Terraform CLI installed
+- AWS CLI installed and configured
+- An AWS account with permission to create VPC, EC2, security groups, load balancers and related resources
+- An AWS region supporting the selected instance type and the two Availability Zones used in the configuration
 
-In this session, we'll introduce you to the fundamental concepts of Terraform and Infrastructure as Code (IaC). Learn why Terraform is crucial for managing infrastructure and how IaC streamlines provisioning.
+Configure credentials using an AWS profile or environment variables. Do not commit access keys to this repository.
 
-#### Installing Terraform on MacOS, Linux and Windows
+### 1. Configure AWS credentials
 
-Get your hands dirty by installing Terraform on both MacOS, Linux and Windows. We'll guide you through the process with clear instructions and commands.
+For example:
 
-#### Setting up Terraform for AWS
+```bash
+aws configure
+aws sts get-caller-identity
+```
 
-Dive into AWS integration with Terraform. You'll learn how to set up your AWS credentials and configure the AWS provider within Terraform to start provisioning resources.
+### 2. Move into the project directory
 
-#### Writing Your First Terraform Code
+```bash
+cd Day-2/PROJECT-vpc-with-ec2
+```
 
-Start writing actual Terraform code with a simple example. Learn about the basic structure of a Terraform configuration file and how to define resources using the HCL language.
+### 3. Initialise Terraform
 
-### Terraform Lifecycle
+```bash
+terraform init
+```
 
-Understand the lifecycle of terraform. What is terraform `init`, `plan` and `apply`.
+### 4. Format and validate the configuration
 
-#### Launching an EC2 Instance
+```bash
+terraform fmt -recursive
+terraform validate
+```
 
-Take your skills up a notch by provisioning an EC2 instance on AWS using Terraform. Explore attributes like instance type, AMI, and tags to customize your instance.
+### 5. Review the execution plan
 
-#### Terraform State Basics
+```bash
+terraform plan
+```
 
-Understand the importance of Terraform state files. Learn about desired and current states, and how Terraform manages these states to ensure infrastructure consistency.
+Review the resources and estimated charges before proceeding.
 
-## Day 2: Advanced Terraform Configuration
+### 6. Provision the infrastructure
 
-#### Understanding Providers and Resources
+```bash
+terraform apply
+```
 
-Deepen your knowledge of providers and resources. Explore the role of different providers for various cloud platforms and understand how resources define infrastructure components.
+Review the plan and type `yes` when prompted.
 
-#### Variables and Outputs in Terraform
+### 7. Get the application endpoint
 
-Discover the power of variables for dynamic configurations. Learn how to define, declare, and utilize variables effectively. Explore outputs to retrieve and display essential information.
+```bash
+terraform output
+terraform output -raw load_balancer_dns_name
+```
 
-#### Conditional Expressions and Functions
+Open the returned DNS name in a browser using HTTP. Allow a few minutes for EC2 user data to install Apache and for the ALB health checks to mark the targets healthy.
 
-Elevate your configurations with conditional expressions, adding logic to your code. We'll introduce you to Terraform's built-in functions for tasks like string manipulation and calculations.
+### 8. Verify the deployment
 
-#### Debugging and Formatting Terraform Files
+```bash
+aws elbv2 describe-target-health \
+  --target-group-arn <target-group-arn>
+```
 
-Master the art of debugging Terraform configurations.Plus, learn why proper formatting with terraform fmt is crucial.
+You can also inspect the EC2 instances, target group and ALB in the AWS console. Confirm both targets become healthy and the ALB endpoint serves the web page.
 
-## Day 3: Building Reusable Infrastructure with Modules
+### 9. Destroy the lab when finished
 
-#### Creating Modular Infrastructure with Terraform Modules
+```bash
+terraform destroy
+```
 
-Unlock the potential of reusability with Terraform modules. Understand how modules enable you to create shareable and organized infrastructure components.
+Confirm that the resources created by this Terraform configuration have been removed. Check the AWS console and billing dashboard for any remaining billable resources.
 
-#### Local Values and Data Sources
+## Additional Terraform exercises
 
-Simplify complex expressions using local values. Dive into data sources and learn how to fetch data from existing resources or external systems, enhancing your configurations' flexibility.
+These are separate learning examples; they are not all part of the main ALB deployment.
 
-#### Using Variables and Inputs with Modules
+- **Day 1:** Terraform fundamentals, provider setup and EC2 provisioning.
+- **Day 3:** Module structure, inputs and outputs for EC2.
+- **Day 4:** State concepts and an S3 backend/DynamoDB locking example. The backend configuration is a separate exercise and is not automatically used by the main Day 2 project.
+- **Day 5:** A small Flask application deployed to EC2 using file and remote-exec provisioners. This demonstrates provisioner mechanics; provisioners are generally a last resort compared with immutable images or configuration-management tools.
+- **Day 6:** Workspace-based configuration and instance type selection.
+- **Day 7:** Terraform security concepts and a Vault integration example.
 
-Explore the versatility of using variables within modules to customize their behavior. Learn how inputs work within modules and the benefits they offer.
+## Security and production-readiness notes
 
-#### Leveraging Outputs from Modules
+This project is intentionally small and educational. Before using a similar design in a real environment:
 
-Utilize module outputs to access critical information or propagate data to your root configuration. Learn how to make your modules more informative and useful.
+- Move application instances into private subnets and use a controlled egress path such as NAT where required.
+- Add HTTPS with an ACM certificate and an HTTPS ALB listener; redirect HTTP to HTTPS.
+- Use Systems Manager Session Manager or a tightly restricted administrative path instead of public SSH.
+- Use least-privilege IAM roles and avoid embedding secrets in user data or Terraform state.
+- Add remote state with encryption, versioning and appropriate access controls. Protect state because it can contain sensitive values.
+- Consider an Auto Scaling Group instead of managing fixed EC2 instances individually.
+- Add CloudWatch metrics, logs, alarms and operational runbooks.
+- Pin and review provider versions, validate changes and use a controlled deployment pipeline.
 
-#### Exploring Terraform Registry for Modules
+The Day 5 provisioner example uses SSH and a local private-key file as a learning demonstration. Do not reuse that approach unchanged in production.
 
-Embark on a journey through the Terraform Registry. Discover pre-built, community-contributed modules and learn how to incorporate them into your own configurations.
+## Cost awareness
 
-## Day 4: Collaboration and State Management
+The main project creates two EC2 instances and an Application Load Balancer. These resources can incur charges while running. The ALB is billed for uptime and capacity units; EC2 and EBS charges also apply. Destroy the lab after testing and verify that no resources remain.
 
-#### Collaborating with Git and Version Control
+Check current prices in the [AWS Pricing Calculator](https://calculator.aws/).
 
-Collaborate effectively using Git and version control. Grasp fundamental Git commands such as cloning, pulling, and pushing repositories to enhance teamwork.
+## Interview explanation
 
-#### Handling Sensitive Data and .gitignore
+**Short explanation:**
 
-Tackle security challenges associated with sensitive data in version control. Explore the importance of .gitignore to exclude sensitive files from being committed.
+"I used Terraform to provision an AWS web application environment. The configuration creates a VPC with two public subnets across separate Availability Zones, an Internet Gateway and public routing. It provisions two EC2 instances and uses EC2 user data to install Apache and configure a simple web page. I then created an Application Load Balancer, target group and HTTP listener to distribute requests across the instances. I used security groups to allow HTTP from the internet to the ALB and from the ALB to the EC2 instances. I used Terraform outputs to retrieve the ALB DNS endpoint and verified the target health and application response. I can tear down the environment using Terraform destroy."
 
-#### Introduction to Terraform Backends
+**Be ready to explain:**
 
-Uncover the role of Terraform backends in remote state storage. Learn why they're essential for maintaining infrastructure state and configurations.
+1. Why the ALB needs subnets in at least two Availability Zones.
+2. How the Internet Gateway and route table provide internet connectivity to the public subnets.
+3. Why the EC2 security group references the ALB security group rather than allowing HTTP from everywhere.
+4. How EC2 user data installs and starts Apache.
+5. How the ALB health check determines whether a target can receive traffic.
+6. What Terraform state stores and why it must be protected.
+7. What happens during `terraform plan`, `apply` and `destroy`.
+8. What you would change to move this learning architecture closer to production.
 
-#### Implementing S3 Backend for State Storage
+## Resume project title
 
-Get hands-on experience configuring an S3 bucket as a backend for remote state storage. Understand how this setup improves collaboration and state management.
+**AWS Infrastructure Provisioning and Web Application Deployment Using Terraform**
 
-#### State Locking with DynamoDB
-
-Dive into state locking and the prevention of concurrent updates. Implement state locking using DynamoDB as a backend mechanism, ensuring state consistency.
-
-## Day 5: Provisioning and Provisioners
-
-#### Understanding Provisioners in Terraform
-
-Learn about provisioners, mechanisms for executing actions on resources during creation and destruction. Understand how they facilitate customization.
-
-#### Remote-exec and Local-exec Provisioners
-
-Differentiate between remote-exec and local-exec provisioners. Explore how remote-exec provisions actions on remote servers, while local-exec performs tasks locally.
-
-#### Applying Provisioners at Creation and Destruction 
-
-Discover when to use provisioners during resource creation or destruction. Configure provisioners within resource blocks to execute specific actions.
-
-#### Failure Handling for Provisioners
-
-Gain insights into handling provisioner failures. Learn about retry mechanisms, timeouts, and the on_failure attribute to control provisioner behavior on failure.
-
-## Day 6: Managing Environments with Workspaces
-
-#### Introduction to Terraform Workspaces
-
-Understand the concept of workspaces and their role in managing different environments. Learn how workspaces aid in isolating configurations.
-
-#### Creating and Switching Between Workspaces
-
-Learn how to create new workspaces and switch between them using terraform workspace commands. Understand their significance in environment management.
-
-#### Using Workspaces for Environment Management
-
-Learn deeper into how workspaces streamline environment management. Comprehend their benefits in maintaining separate state files for various settings.
-
-## Day 7: Security and Advanced Topics
-
-#### HashiCorp Vault Overview
-
-Gain an overview of HashiCorp Vault, a powerful tool for secret management and data protection. Understand its significance in maintaining secure configurations.
-
-#### Integrating Terraform with Vault for Secrets
-
-Learn how to integrate Terraform with Vault to manage sensitive data securely. Discover how Vault can be used to store and distribute secrets within configurations.
+Use this as a resume project only after you have personally run the updated configuration, verified the ALB endpoint and target health, and destroyed the test infrastructure. Describe only the Terraform features you can demonstrate and explain.
