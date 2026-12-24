@@ -1,0 +1,40 @@
+name: Terraform validation
+
+on:
+  push:
+    paths:
+      - "Day-2/PROJECT-vpc-with-ec2/**"
+      - ".github/workflows/terraform-validation.yml"
+  pull_request:
+    paths:
+      - "Day-2/PROJECT-vpc-with-ec2/**"
+      - ".github/workflows/terraform-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Format and validate Terraform
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Day-2/PROJECT-vpc-with-ec2
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+
+      - name: Check formatting
+        run: terraform fmt -check -recursive
+
+      - name: Initialize providers without configuring a backend
+        run: terraform init -backend=false -input=false
+
+      - name: Validate configuration
+        run: terraform validate
