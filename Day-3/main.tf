@@ -32,8 +32,18 @@ variable "subnet_id" {
 }
 
 module "ec2_instance" {
-  source             = "./modules/ec2_instance"
-  ami_value          = data.aws_ami.ubuntu.id
+  source              = "./modules/ec2_instance"
+  ami_value           = data.aws_ami.ubuntu.id
   instance_type_value = "t2.micro"
-  subnet_id_value    = var.subnet_id
+  subnet_id_value     = var.subnet_id
+}
+
+output "instance_id" {
+  description = "ID of the EC2 instance created by the module"
+  value       = module.ec2_instance.instance_id
+}
+
+output "public_ip_address" {
+  description = "Public IP address assigned to the module instance"
+  value       = module.ec2_instance.public_ip_address
 }
