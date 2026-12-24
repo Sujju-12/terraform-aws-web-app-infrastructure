@@ -11,9 +11,19 @@ provider "aws" {
   region = "us-east-1"
 }
 
-variable "ami" {
-  description = "Ubuntu AMI ID available in us-east-1"
-  type        = string
+data "aws_ami" "ubuntu" {
+  most_recent = true
+  owners      = ["099720109477"]
+
+  filter {
+    name   = "name"
+    values = ["ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-amd64-server-*"]
+  }
+
+  filter {
+    name   = "virtualization-type"
+    values = ["hvm"]
+  }
 }
 
 variable "instance_type_by_workspace" {
@@ -28,7 +38,7 @@ variable "instance_type_by_workspace" {
 
 module "ec2_instance" {
   source        = "./modules/ec2_instance"
-  ami           = var.ami
+  ami           = data.aws_ami.ubuntu.id
   instance_type = lookup(var.instance_type_by_workspace, terraform.workspace, "t3.micro")
 }
 
