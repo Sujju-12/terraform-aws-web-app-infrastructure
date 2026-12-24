@@ -1,145 +1,92 @@
-# Vault Integration
+# HashiCorp Vault AppRole Integration with Terraform
 
-Here are the detailed steps for each of these steps:
+This is a learning exercise for authenticating Terraform to Vault using AppRole and reading a KV v2 secret. Do not expose a development Vault server to the internet.
 
-## Create an AWS EC2 instance with Ubuntu
+## 1. Start a local development server
 
-To create an AWS EC2 instance with Ubuntu, you can use the AWS Management Console or the AWS CLI. Here are the steps involved in creating an EC2 instance using the AWS Management Console:
-
-- Go to the AWS Management Console and navigate to the EC2 service.
-- Click on the Launch Instance button.
-- Select the Ubuntu Server xx.xx LTS AMI.
-- Select the instance type that you want to use.
-- Configure the instance settings.
-- Click on the Launch button.
-
-## Install Vault on the EC2 instance
-
-To install Vault on the EC2 instance, you can use the following steps:
-
-**Install gpg**
-
-```
-sudo apt update && sudo apt install gpg
-```
-
-**Download the signing key to a new keyring**
-
-```
-wget -O- https://apt.releases.hashicorp.com/gpg | sudo gpg --dearmor -o /usr/share/keyrings/hashicorp-archive-keyring.gpg
-```
-
-**Verify the key's fingerprint**
-
-```
-gpg --no-default-keyring --keyring /usr/share/keyrings/hashicorp-archive-keyring.gpg --fingerprint
-```
-
-**Add the HashiCorp repo**
-
-```
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/hashicorp.list
-```
-
-```
-sudo apt update
-```
-
-**Finally, Install Vault**
-
-```
-sudo apt install vault
-```
-
-## Start Vault.
-
-To start Vault, you can use the following command:
-
-```
-vault server -dev -dev-listen-address="0.0.0.0:8200"
-```
-
-## Configure Terraform to read the secret from Vault.
-
-Detailed steps to enable and configure AppRole authentication in HashiCorp Vault:
-
-1. **Enable AppRole Authentication**:
-
-To enable the AppRole authentication method in Vault, you need to use the Vault CLI or the Vault HTTP API.
-
-**Using Vault CLI**:
-
-Run the following command to enable the AppRole authentication method:
+For a local-only learning exercise, run Vault dev mode bound to loopback:
 
 ```bash
+vault server -dev
+```
+
+Vault prints a development root token. Keep it local and do not reuse it in production. Dev mode is for testing only: it uses in-memory storage and is not a production deployment.
+
+In another terminal, configure the local CLI:
+
+```bash
+export VAULT_ADDR="http://127.0.0.1:8200"
+export VAULT_TOKEN="<dev-token-printed-by-vault>"
+vault status
+```
+
+## 2. Enable KV v2 and AppRole
+
+```bash
+vault secrets enable -path=secret kv-v2
 vault auth enable approle
 ```
 
-This command tells Vault to enable the AppRole authentication method.
+Create a test secret:
 
-2. **Create an AppRole**:
-
-We need to create policy first,
-
-```
-vault policy write terraform - <<EOF
-path "*" {
-  capabilities = ["list", "read"]
-}
-
-path "secrets/data/*" {
-  capabilities = ["create", "read", "update", "delete", "list"]
-}
-
-path "kv/data/*" {
-  capabilities = ["create", "read", "update", "delete", "list"]
-}
-
-
-path "secret/data/*" {
-  capabilities = ["create", "read", "update", "delete", "list"]
-}
-
-path "auth/token/create" {
-capabilities = ["create", "read", "update", "list"]
-}
-EOF
+```bash
+vault kv put secret/test-secret message="hello-from-vault"
 ```
 
-Now you'll need to create an AppRole with appropriate policies and configure its authentication settings. Here are the steps to create an AppRole:
+## 3. Create a least-privilege policy
 
-**a. Create the AppRole**:
+The policy below grants read access only to the example secret. Do not use a wildcard policy such as `path "*"` for a Terraform role.
+
+```hcl
+path "secret/data/test-secret" {
+  capabilities = ["read"]
+}
+```
+
+Save it as `terraform-read.hcl` and apply it:
+
+```bash
+vault policy write terraform-read terraform-read.hcl
+```
+
+## 4. Create an AppRole
 
 ```bash
 vault write auth/approle/role/terraform \
-    secret_id_ttl=10m \
-    token_num_uses=10 \
-    token_ttl=20m \
-    token_max_ttl=30m \
-    secret_id_num_uses=40 \
-    token_policies=terraform
+  token_policies="terraform-read" \
+  token_ttl="20m" \
+  token_max_ttl="30m" \
+  secret_id_ttl="10m" \
+  secret_id_num_uses=1
 ```
 
-3. **Generate Role ID and Secret ID**:
-
-After creating the AppRole, you need to generate a Role ID and Secret ID pair. The Role ID is a static identifier, while the Secret ID is a dynamic credential.
-
-**a. Generate Role ID**:
-
-You can retrieve the Role ID using the Vault CLI:
+Retrieve the role ID and generate a secret ID:
 
 ```bash
-vault read auth/approle/role/my-approle/role-id
+vault read auth/approle/role/terraform/role-id
+vault write -f auth/approle/role/terraform/secret-id
 ```
 
-Save the Role ID for use in your Terraform configuration.
+Treat the secret ID as a credential. Do not commit it, paste it into source code or store it in a public CI log.
 
-**b. Generate Secret ID**:
+## 5. Supply Terraform variables securely
 
-To generate a Secret ID, you can use the following command:
+The accompanying `main.tf` expects the Vault address, role ID and secret ID as input variables. Supply them through a secure local environment or secret store. For a local lab, environment variables can be used:
 
 ```bash
-vault write -f auth/approle/role/my-approle/secret-id
-   ```
+export TF_VAR_vault_address="$VAULT_ADDR"
+export TF_VAR_vault_role_id="<role-id>"
+export TF_VAR_vault_secret_id="<secret-id>"
+terraform init
+terraform plan
+```
 
-This command generates a Secret ID and provides it in the response. Save the Secret ID securely, as it will be used for Terraform authentication.
+Do not save these values in a tracked `terraform.tfvars` file. Even when marked sensitive, values read by Terraform can be present in state.
+
+## 6. Production considerations
+
+- Use a production Vault deployment with TLS, durable storage, access controls and audit logging.
+- Do not run Vault dev mode in a production environment.
+- Use short-lived AppRole credentials or an appropriate workload identity method.
+- Scope policies to the exact secret paths and capabilities required.
+- Prefer applications retrieving secrets at runtime rather than Terraform reading secret values into state.
