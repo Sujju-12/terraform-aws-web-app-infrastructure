@@ -128,6 +128,8 @@ resource "aws_instance" "server" {
   subnet_id                   = aws_subnet.public.id
   associate_public_ip_address = true
 
+  depends_on = [aws_route_table_association.public]
+
   connection {
     type        = "ssh"
     user        = "ubuntu"
