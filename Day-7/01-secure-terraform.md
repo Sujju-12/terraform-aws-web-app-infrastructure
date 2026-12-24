@@ -1,57 +1,68 @@
-# Ways to secure Terraform
+# Securing Terraform Workflows
 
-There are a few ways to manage sensitive information in Terraform files. Here are some of the most common methods:
+Terraform security is about protecting credentials, state, plans, provider access and the infrastructure being managed.
 
-## Use the sensitive attribute
+## 1. Do not put credentials in Terraform files
 
-- Terraform provides a sensitive attribute that can be used to mark variables and outputs as sensitive. When a variable or output is marked as sensitive, Terraform will not print its value in the console output or in the state file.
+Avoid hardcoding AWS access keys, Vault tokens, passwords or private keys in .tf or .tfvars files. Prefer short-lived credentials through AWS IAM Identity Center, assumed IAM roles, workload identity or your CI/CD platform's OIDC integration.
 
-## Secret management system
+For local AWS development, configure a named AWS CLI profile and select it through standard AWS SDK environment variables or provider configuration. Never commit credential files.
 
-- Store sensitive data in a secret management system. A secret management system is a dedicated system for storing sensitive data, such as passwords, API keys, and SSH keys. Terraform can be configured to read secrets from a secret management system, such as HashiCorp Vault or AWS Secrets Manager.
+## 2. Mark sensitive values correctly
 
-## Remote Backend
+The sensitive argument redacts values from normal CLI output. It does **not** encrypt or remove the value from Terraform state.
 
-- Encrypt sensitive data. The Terraform state file can be encrypted to protect sensitive data. This can be done by using a secure remote backend, such as Terraform Cloud or S3.
+```hcl
+variable "database_password" {
+  description = "Password supplied by an approved secret-management workflow"
+  type        = string
+  sensitive   = true
+}
 
-## Environment Variables
-
-- Use environment variables. Sensitive data can also be stored in environment variables. Terraform can read environment variables when it is run.
-
-Here are some specific examples of how to use these methods:
-
-To mark a variable as sensitive, you would add the sensitive attribute to the variable declaration. 
-
-For example:
-
-variable "aws_access_key_id" {
+output "database_password" {
+  value     = var.database_password
   sensitive = true
 }
+```
 
-To store sensitive data in a secret management system, you would first create a secret in the secret management system. Then, you would configure Terraform to read the secret from the secret management system. 
+Avoid outputting secrets unless there is a specific, controlled requirement. Anyone with access to the state may be able to read sensitive values.
 
-For example, to read a secret from HashiCorp Vault, you would use the vault_generic_secret data source.
+## 3. Protect Terraform state
 
-data "vault_generic_secret" "aws_access_key_id" {
-  path = "secret/aws/access_key_id"
-}
+- Store shared state in a secured remote backend.
+- Enable encryption at rest and block public access to the state bucket.
+- Restrict state access using least-privilege IAM policies.
+- Enable versioning and appropriate recovery controls on the state bucket.
+- Treat state files and saved plan files as sensitive artifacts.
+- Never commit terraform.tfstate, *.tfstate.backup or saved plan files.
 
-variable "aws_access_key_id" {
-  value = data.vault_generic_secret.aws_access_key_id.value
-}
+## 4. Use a secret manager
 
-To encrypt the Terraform state file, you would first configure a secure remote backend for the state file. Then, you would encrypt the state file using the terraform encrypt command.
+Use services such as AWS Secrets Manager, AWS Systems Manager Parameter Store or HashiCorp Vault to manage application secrets. Give Terraform and workloads only the minimum access they require.
 
-terraform encrypt
+Be aware that reading a secret into Terraform can place its value in state. Where possible, let the application retrieve runtime secrets directly using an IAM role rather than passing secret values through Terraform.
 
-To use environment variables, you would first define the environment variables in your operating system. Then, you would configure Terraform to read the environment variables when it is run. 
+## 5. Validate and scan infrastructure code
 
-For example, to define an environment variable called AWS_ACCESS_KEY_ID, you would use the following command:
+Run formatting and validation before planning:
 
-export AWS_ACCESS_KEY_ID=YOUR_ACCESS_KEY_ID
+```bash
+terraform fmt -recursive
+terraform init -backend=false
+terraform validate
+```
 
-Then, you would configure Terraform to read the environment variable by adding the following line to your Terraform configuration file:
+Use policy and misconfiguration scanners such as Checkov or tfsec in CI. Review the plan before applying it, and use approval gates for production changes.
 
-variable "aws_access_key_id" {
-  source = "env://AWS_ACCESS_KEY_ID"
-}
+## 6. Use least privilege and secure access
+
+- Prefer IAM roles and temporary credentials over long-lived access keys.
+- Restrict network access; never expose SSH or administrative ports to the entire internet.
+- Pin provider versions and review provider upgrades.
+- Protect the repository and CI/CD secrets.
+- Separate environments and state files.
+- Audit changes and retain deployment logs.
+
+## Important correction
+
+Terraform has no built-in terraform encrypt command. Encryption is configured through the backend and storage service. Marking a variable as sensitive also does not encrypt its value in state.
