@@ -48,17 +48,36 @@ terraform apply
 
 The example ID is a placeholder. Replace it with an instance ID from your own account and region. Review and complete the resource configuration so that future plans do not unintentionally modify the imported instance.
 
-## 3. State migration safety
+## 3. Migrate local state to a remote backend
 
-Before moving state or changing a backend:
+When changing a configuration from local state to a remote backend, first back up the state and configure the destination backend. Then run:
+
+```bash
+terraform init -migrate-state
+```
+
+Read the prompts carefully and confirm that Terraform is migrating the intended state. Do not run two Terraform operations against the same state concurrently.
+
+For moving a resource address between modules or renaming a resource without recreating the real infrastructure, use a moved block where possible:
+
+```hcl
+moved {
+  from = aws_instance.old_name
+  to   = module.web.aws_instance.server
+}
+```
+
+Use terraform state mv only when a documented state operation is needed and you have a secure backup.
+
+## 4. State migration safety
 
 - Take a secure backup of the current state.
 - Confirm the destination backend and access permissions.
 - Coordinate with other operators so no concurrent Terraform run is active.
-- Follow the backend migration prompts and verify the state after migration.
+- Verify the state after migration.
 - Run terraform plan and investigate unexpected changes.
 
-Never edit the state JSON manually unless following a documented recovery procedure.
+Never edit the state JSON manually as a normal workflow.
 
 ## Reference
 
