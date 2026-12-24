@@ -1,33 +1,38 @@
-# Setup Terraform for AWS
+# Configure Terraform to access AWS
 
-To configure AWS credentials and set up Terraform to work with AWS, you'll need to follow these steps:
+Terraform's AWS provider uses the standard AWS SDK credential chain. Do not create long-lived IAM user access keys just for a local Terraform exercise if you can use a safer option.
 
-1. **Install AWS CLI (Command Line Interface)**:
+## Recommended local options
 
-Make sure you have the AWS CLI installed on your machine. You can download and install it from the [AWS CLI download page](https://aws.amazon.com/cli/).
+- Use AWS IAM Identity Center (SSO) for human access.
+- Use an assumed IAM role or temporary credentials where your organisation provides them.
+- Use an instance or workload role when Terraform runs on an AWS workload.
+- Use OIDC-based role assumption when Terraform runs in a supported CI/CD platform.
 
-2. **Create an AWS IAM User**:
+## Example: AWS CLI profile
 
-To interact with AWS programmatically, you should create an IAM (Identity and Access Management) user with appropriate permissions. Here's how to create one:
+Install the AWS CLI, then configure an IAM Identity Center profile:
 
-a. Log in to the AWS Management Console with an account that has administrative privileges.
-
-b. Navigate to the IAM service.
-
-c. Click on "Users" in the left navigation pane and then click "Add user."
-
-- Choose a username, select "Programmatic access" as the access type, and click "Next: Permissions."
-
-- Attach policies to this user based on your requirements. At a minimum, you should attach the "AmazonEC2FullAccess" policy for basic EC2 operations. If you need access to other AWS services, attach the relevant policies accordingly.
-
-- Review the user's configuration and create the user. Be sure to save the Access Key ID and Secret Access Key that are displayed after user creation; you'll need these for Terraform.
-
-3. **Configure AWS CLI Credentials**:
-
-Use the AWS CLI to configure your credentials. Open a terminal and run:
-
-```
-aws configure
+```bash
+aws configure sso
+aws sso login --profile dev
+aws sts get-caller-identity --profile dev
 ```
 
-It will prompt you to enter your AWS Access Key ID, Secret Access Key, default region, and default output format. Enter the credentials you obtained in the previous step.
+Run Terraform with the profile selected:
+
+```bash
+export AWS_PROFILE=dev
+export AWS_REGION=us-east-1
+terraform init
+terraform plan
+```
+
+If you use a different approved credential method, follow your organisation's access process. Grant only the permissions required by the resources in the configuration.
+
+## Security reminders
+
+- Never paste AWS access keys into Terraform files.
+- Never commit credentials, private keys, local state or saved plan files.
+- Do not attach AdministratorAccess for convenience.
+- Use temporary credentials and least-privilege IAM policies wherever possible.
