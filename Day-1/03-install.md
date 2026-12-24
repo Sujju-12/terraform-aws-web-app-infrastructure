@@ -1,23 +1,31 @@
 # Install Terraform
 
+Install Terraform using the official HashiCorp instructions for your operating system:
+
+https://developer.hashicorp.com/terraform/install
+
 ## Windows
 
-1. Install Terraform from the Downloads [Page](https://developer.hashicorp.com/terraform/downloads)
-
-(or)
-
-2. Use GitHub Codespaces (Free for 60 hours per month)
-
-- Login to your GitHub account
-- Click on the Profile Icon to the top right
-- Click on "your codespaces" as shown in the [Image](../Images/codespaces-location.png)
-- Codespaces will provide you a virtual machine with Ubuntu and VS Code by default.
-- Follow the steps provided in the Downloads [Page](https://developer.hashicorp.com/terraform/downloads) for Linux.
+Use the official Windows installation instructions. You can install Terraform using the supported package manager or download the appropriate binary.
 
 ## Linux
 
-- Follow the steps provided in the Downloads [Page](https://developer.hashicorp.com/terraform/downloads) for Linux.
+Follow the official Linux installation instructions for your distribution. After installation, verify the binary:
+
+```bash
+terraform version
+```
 
 ## macOS
 
-- Follow the steps provided in the Downloads [Page](https://developer.hashicorp.com/terraform/downloads) for macOS.
+Follow the official macOS installation instructions. After installation, verify the binary:
+
+```bash
+terraform version
+```
+
+## GitHub Codespaces
+
+You can also use GitHub Codespaces as a cloud development environment. Availability, included usage and billing depend on your GitHub account and current plan, so check GitHub's current Codespaces pricing and usage documentation.
+
+Always use the official Terraform installation source and verify the installed version before running the repository exercises.
