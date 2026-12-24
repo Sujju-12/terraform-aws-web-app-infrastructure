@@ -1,35 +1,41 @@
-# Variables Demo
+# Standalone variables demonstration.
+# Run Terraform from a dedicated copy of this example, not from the
+# Day-2/PROJECT-vpc-with-ec2 directory.
 
-```hcl
+terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+}
 
-# Define an input variable for the EC2 instance type
 variable "instance_type" {
   description = "EC2 instance type"
   type        = string
-  default     = "t2.micro"
+  default     = "t3.micro"
 }
 
-# Define an input variable for the EC2 instance AMI ID
 variable "ami_id" {
-  description = "EC2 AMI ID"
+  description = "Ubuntu AMI ID available in the configured AWS region"
   type        = string
 }
 
-# Configure the AWS provider using the input variables
 provider "aws" {
-  region      = "us-east-1"
+  region = "us-east-1"
 }
 
-# Create an EC2 instance using the input variables
 resource "aws_instance" "example_instance" {
   ami           = var.ami_id
   instance_type = var.instance_type
+
+  tags = {
+    Name = "terraform-variables-demo"
+  }
 }
 
-# Define an output variable to expose the public IP address of the EC2 instance
-output "public_ip" {
-  description = "Public IP address of the EC2 instance"
-  value       = aws_instance.example_instance.public_ip
+output "instance_id" {
+  description = "ID of the EC2 instance"
+  value       = aws_instance.example_instance.id
 }
-
-```
