@@ -6,7 +6,7 @@ This repository also contains focused Terraform exercises covering providers, va
 
 > **Project scope:** The main deployable AWS example is in `Day-2/PROJECT-vpc-with-ec2/`. It is a learning/portfolio lab, not a production-hardened reference architecture. The application servers are in public subnets. See the limitations and security notes below.
 
-## Main project: highly available web tier across two Availability Zones
+## Main project: web tier across two Availability Zones
 
 ### Architecture
 
@@ -30,8 +30,7 @@ This repository also contains focused Terraform exercises covering providers, va
                          |
                   Target group :80
                          |
-                  Health checks /
-                  traffic routing
+                    Health checks
 
           VPC CIDR: 10.0.0.0/16
 ```
@@ -57,27 +56,15 @@ The AMI is selected dynamically from Canonical's Ubuntu 22.04 images in the conf
 
 ```text
 .
-├── Day-1/
-│   ├── Terraform fundamentals and AWS setup
-│   └── PROJECT-ec2-instance-creation/
-├── Day-2/
-│   ├── Provider, variable and expression exercises
-│   └── PROJECT-vpc-with-ec2/
-│       ├── main.tf
-│       ├── provider.tf
-│       ├── variables.tf
-│       ├── userdata.sh
-│       └── userdata1.sh
-├── Day-3/
-│   └── Reusable EC2 module exercises
-├── Day-4/
-│   └── Terraform state and S3 backend exercise
-├── Day-5/
-│   └── Flask deployment using file and remote-exec provisioners
-├── Day-6/
-│   └── Workspace-based instance type selection
-├── Day-7/
-│   └── Terraform security and Vault learning exercises
+├── Day-1/  # Terraform fundamentals, AWS setup and EC2 exercise
+├── Day-2/  # Providers, variables, expressions and main ALB project
+├── Day-3/  # Reusable EC2 module exercise
+├── Day-4/  # Terraform state and S3 backend exercise
+├── Day-5/  # Flask deployment using file and remote-exec provisioners
+├── Day-6/  # Workspace-based instance type selection
+├── Day-7/  # Terraform security and Vault learning exercises
+├── Day-8/  # Import, migration and drift detection
+├── Images/ # Supporting learning image
 └── README.md
 ```
 
@@ -87,19 +74,19 @@ The AMI is selected dynamically from Canonical's Ubuntu 22.04 images in the conf
 
 - Terraform CLI installed
 - AWS CLI installed and configured
-- An AWS account with permission to create VPC, EC2, security groups, load balancers and related resources
-- An AWS region supporting the selected instance type and the two Availability Zones used in the configuration
+- AWS permissions to create VPC, EC2, security groups, load balancers and related resources
+- An AWS region supporting the selected instance type and both configured Availability Zones
 
 Configure credentials using an AWS profile or environment variables. Do not commit access keys to this repository.
 
-### 1. Configure AWS credentials
-
-For example:
+### 1. Configure and verify AWS credentials
 
 ```bash
 aws configure
 aws sts get-caller-identity
 ```
+
+For organisation-managed access, prefer IAM Identity Center or an assumed role instead of long-lived IAM user keys.
 
 ### 2. Move into the project directory
 
@@ -107,71 +94,61 @@ aws sts get-caller-identity
 cd Day-2/PROJECT-vpc-with-ec2
 ```
 
-### 3. Initialise Terraform
+### 3. Initialize, format and validate
 
 ```bash
 terraform init
-```
-
-### 4. Format and validate the configuration
-
-```bash
 terraform fmt -recursive
 terraform validate
 ```
 
-### 5. Review the execution plan
+### 4. Review and apply
 
 ```bash
 terraform plan
-```
-
-Review the resources and estimated charges before proceeding.
-
-### 6. Provision the infrastructure
-
-```bash
 terraform apply
 ```
 
-Review the plan and type `yes` when prompted.
+Review the plan and estimated charges before confirming.
 
-### 7. Get the application endpoint
+### 5. Get the application endpoint
 
 ```bash
 terraform output
 terraform output -raw load_balancer_dns_name
 ```
 
-Open the returned DNS name in a browser using HTTP. Allow a few minutes for EC2 user data to install Apache and for the ALB health checks to mark the targets healthy.
+Open the returned DNS name in a browser using HTTP. Allow a few minutes for EC2 user data to install Apache and for ALB health checks to mark the targets healthy.
 
-### 8. Verify the deployment
+### 6. Verify target health
+
+Use the target group ARN from the AWS console or Terraform state:
 
 ```bash
-aws elbv2 describe-target-health \
-  --target-group-arn <target-group-arn>
+aws elbv2 describe-target-health --target-group-arn <target-group-arn>
 ```
 
-You can also inspect the EC2 instances, target group and ALB in the AWS console. Confirm both targets become healthy and the ALB endpoint serves the web page.
+Confirm both targets become healthy and the ALB endpoint serves the web page.
 
-### 9. Destroy the lab when finished
+### 7. Destroy the lab
 
 ```bash
 terraform destroy
 ```
 
-Confirm that the resources created by this Terraform configuration have been removed. Check the AWS console and billing dashboard for any remaining billable resources.
+Confirm the destroy plan. Check the AWS console and billing dashboard for any remaining billable resources.
 
 ## Additional Terraform exercises
 
 These are separate learning examples; they are not all part of the main ALB deployment.
 
 - **Day 1:** Terraform fundamentals, provider setup and EC2 provisioning.
-- **Day 3:** Module structure, inputs and outputs for EC2.
-- **Day 4:** State concepts and an S3 backend/DynamoDB locking example. The backend configuration is a separate exercise and is not automatically used by the main Day 2 project.
-- **Day 5:** A small Flask application deployed to EC2 using file and remote-exec provisioners. This demonstrates provisioner mechanics; provisioners are generally a last resort compared with immutable images or configuration-management tools.
+- **Day 3:** Reusable EC2 module with inputs and outputs.
+- **Day 4:** State concepts and an S3 backend example using S3 native locking (`use_lockfile = true`). Create the backend bucket before running `terraform init`; this exercise is separate from the main Day 2 project.
+- **Day 5:** A Flask application deployed to EC2 using file and remote-exec provisioners. SSH and application access are restricted to a configurable trusted CIDR. Provisioners are demonstrated for learning; they are generally a last resort compared with immutable images or configuration-management tools.
 - **Day 6:** Workspace-based configuration and instance type selection.
-- **Day 7:** Terraform security concepts and a Vault integration example.
+- **Day 7:** Terraform security concepts and a Vault AppRole integration example.
+- **Day 8:** Import, state migration and drift detection.
 
 ## Security and production-readiness notes
 
@@ -186,7 +163,7 @@ This project is intentionally small and educational. Before using a similar desi
 - Add CloudWatch metrics, logs, alarms and operational runbooks.
 - Pin and review provider versions, validate changes and use a controlled deployment pipeline.
 
-The Day 5 provisioner example uses SSH and a local private-key file as a learning demonstration. Do not reuse that approach unchanged in production.
+The Day 5 provisioner example is a deliberately limited lab, not a production deployment. Do not reuse it unchanged in production.
 
 ## Cost awareness
 
