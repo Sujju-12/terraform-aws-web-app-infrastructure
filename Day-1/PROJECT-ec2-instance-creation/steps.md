@@ -1,48 +1,35 @@
-# Overview of steps
+# EC2 Instance Creation with Terraform
 
-Create a directory for your Terraform project and create a Terraform configuration file (usually named `main.tf`) in that directory. In this file, you define the AWS provider and resources you want to create. Here's a basic example:
+This exercise provisions one small Ubuntu EC2 instance in the configured AWS region. The AMI is selected dynamically from Canonical's Ubuntu 22.04 images so the example does not depend on an AMI ID copied from another region.
 
-```hcl
-   provider "aws" {
-     region = "us-east-1"  # Set your desired AWS region
-   }
+## Run the exercise
 
-   resource "aws_instance" "example" {
-     ami           = "ami-0c55b159cbfafe1f0"  # Specify an appropriate AMI ID
-     instance_type = "t2.micro"
-   }
-```
+From this directory:
 
-## Initialize Terraform**
-
-In your terminal, navigate to the directory containing your Terraform configuration files and run:
-
-```
+```bash
+aws sts get-caller-identity
 terraform init
-```
-
-This command initializes the Terraform working directory, downloading any necessary provider plugins.
-
-## Apply the Configuration
-
-Run the following command to create the AWS resources defined in your Terraform configuration:
-
-```
+terraform fmt
+terraform validate
+terraform plan
 terraform apply
 ```
 
-Terraform will display a plan of the changes it's going to make. Review the plan and type "yes" when prompted to apply it.
+Review the plan before confirming the apply operation.
 
-## Verify Resources
+## Verify
 
-After Terraform completes the provisioning process, you can verify the resources created in the AWS Management Console or by using AWS CLI commands.
-
-## Destroy Resources
-
-If you want to remove the resources created by Terraform, you can use the following command:
-
+```bash
+terraform output
+aws ec2 describe-instances --filters "Name=tag:Name,Values=terraform-day1-ec2"
 ```
+
+The instance is not configured with a public IP, key pair or inbound security-group rule in this minimal example. It is intended to demonstrate resource creation and Terraform state, not remote login.
+
+## Clean up
+
+```bash
 terraform destroy
 ```
 
-Be cautious when using `terraform destroy` as it will delete resources as specified in your Terraform configuration.
+Confirm the destroy plan before approving it. Check the AWS console for any resources you created separately.
